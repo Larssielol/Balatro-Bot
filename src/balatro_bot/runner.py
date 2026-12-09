@@ -12,7 +12,7 @@ import string
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Protocol
 
 from balatro_bot.bots.base import Action, Bot
 from balatro_bot.client import APIError, Client, GameState
@@ -147,3 +147,45 @@ def summarize(results: list[RunResult]) -> dict[str, Any]:
         "seconds": round(sum(r.seconds for r in results), 1),
         "gate_phase1_passed": n >= 100 and by("crash") == 0 and by("stuck") == 0,
     }
+
+
+class Restartable(Protocol):
+    restarts: int
+
+    def restart(self) -> None: ...
+
+
+def play_session(
+    client: Client,
+    make_bot: Callable[[str], Bot],
+    deck: str,
+    stake: str,
+    seeds: list[str],
+    out_dir: Path,
+    game: Restartable | None = None,
+    health: Callable[[], bool] | None = None,
+    on_result: Callable[[int, RunResult], None] | None = None,
+) -> tuple[list[RunResult], list[dict[str, Any]]]:
+    """Speelt alle seeds. Valt het spel uit, dan herstart `game` het en wordt
+    dezelfde seed één keer opnieuw gespeeld (met dezelfde bot-keuzes)."""
+    results: list[RunResult] = []
+    game_crashes: list[dict[str, Any]] = []
+    for i, seed in enumerate(seeds, 1):
+        log = out_dir / f"{deck}-{stake}-{seed}.jsonl"
+        r = play_run(client, make_bot(seed), deck, stake, seed, log_path=log)
+        if r.outcome == "crash" and game is not None and not (health and health()):
+            crash = {"seed": seed, "detail": r.detail, "step": r.steps}
+            log.rename(log.with_suffix(".crash1.jsonl"))
+            game.restart()
+            r = play_run(client, make_bot(seed), deck, stake, seed, log_path=log)
+            crash["retry_outcome"] = r.outcome
+            crash["reproducible"] = r.outcome == "crash"
+            game_crashes.append(crash)
+            if r.outcome == "crash" and not (health and health()):
+                game.restart()
+        results.append(r)
+        if on_result:
+            on_result(i, r)
+        if r.outcome == "crash" and game is None and health and not health():
+            break
+    return results, game_crashes

@@ -12,7 +12,8 @@ from pathlib import Path
 
 from balatro_bot.bots import BOTS
 from balatro_bot.client import DECKS, STAKES, BalatroClient
-from balatro_bot.runner import fixed_seeds, play_run, summarize
+from balatro_bot.game import GameManager
+from balatro_bot.runner import fixed_seeds, play_session, summarize
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -28,28 +29,40 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 def cmd_play(args: argparse.Namespace) -> int:
     client = BalatroClient(port=args.port)
-    if not client.health():
-        print(f"Geen verbinding met BalatroBot op {client.url}. Draai eerst `balatro-bot check`.")
-        return 1
-
-    seeds = args.seed or fixed_seeds(args.runs, salt=args.seed_set)
     out_dir = Path(args.log_dir) / datetime.now().strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    results = []
-    for i, seed in enumerate(seeds, 1):
-        bot = BOTS[args.bot](rng=random.Random(seed))
-        r = play_run(client, bot, args.deck, args.stake, seed,
-                     log_path=out_dir / f"{args.deck}-{args.stake}-{seed}.jsonl")
-        results.append(r)
-        print(f"[{i}/{len(seeds)}] {seed}: {r.outcome:9} ante {r.ante} "
-              f"({r.steps} zetten, {r.errors} fouten, {r.seconds}s) {r.detail}")
-        if r.outcome == "crash" and not client.health():
-            print("Verbinding met het spel verloren; sessie gestopt.")
-            break
+    game = None
+    if args.manage_game:
+        game = GameManager(client, fast=not args.slow, log_dir=out_dir / "game")
+        print("Balatro starten...")
+        game.start()
+    elif not client.health():
+        print(f"Geen verbinding met BalatroBot op {client.url}. "
+              "Start het spel, of gebruik --manage-game.")
+        return 1
+
+    seeds = args.seed or fixed_seeds(args.runs, salt=args.seed_set)
+
+    def show(i: int, r) -> None:
+        print(f"[{i}/{len(seeds)}] {r.seed}: {r.outcome:9} ante {r.ante} "
+              f"({r.steps} zetten, {r.errors} fouten, {r.seconds}s) {r.detail}", flush=True)
+
+    try:
+        results, crashes = play_session(
+            client, lambda seed: BOTS[args.bot](rng=random.Random(seed)),
+            args.deck, args.stake, seeds, out_dir,
+            game=game, health=client.health, on_result=show,
+        )
+    finally:
+        if game and not args.keep_game:
+            game.stop()
 
     summary = {"bot": args.bot, "deck": args.deck, "stake": args.stake,
                "seed_set": args.seed_set, **summarize(results),
+               "game_crashes": len(crashes),
+               "game_crashes_reproducible": sum(c["reproducible"] for c in crashes),
+               "crash_details": crashes,
                "results": [asdict(r) for r in results]}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     s = {k: v for k, v in summary.items() if k != "results"}
@@ -74,6 +87,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="Welke vaste set seeds (zelfde getal = zelfde seeds)")
     pl.add_argument("--seed", action="append", help="Speel specifieke seed(s)")
     pl.add_argument("--log-dir", default="logs")
+    pl.add_argument("--manage-game", action="store_true",
+                    help="Start Balatro zelf en herstart het als het uitvalt")
+    pl.add_argument("--slow", action="store_true", help="Met --manage-game: zonder --fast")
+    pl.add_argument("--keep-game", action="store_true",
+                    help="Met --manage-game: laat het spel na afloop draaien")
 
     args = p.parse_args(argv)
     return {"check": cmd_check, "play": cmd_play}[args.cmd](args)

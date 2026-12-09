@@ -49,7 +49,12 @@ uv run balatro-bot play --deck RED --stake WHITE --runs 100
 
 # Eén specifieke seed
 uv run balatro-bot play --seed ABCD1234
+
+# Laat de bot het spel zelf starten en herstarten als het uitvalt
+uv run balatro-bot play --runs 100 --manage-game
 ```
+
+Met `--manage-game` start de bot Balatro zelf (op 10x snelheid, `--slow` om dat uit te zetten). Valt het spel uit, dan herstart hij het en speelt hij dezelfde seed nog eens. In `summary.json` staat dan bij `game_crashes` hoe vaak dat gebeurde, en of de crash bij die seed opnieuw optrad. Laat Steam open staan tijdens het spelen; anders meldt Balatro `SteamAPI_Init() failed`.
 
 Logs komen in `logs/<datum-tijd>/`: één `.jsonl`-bestand per run (één regel per zet) en een `summary.json` met winstpercentage, gemiddelde ante en de fase-1-poort.
 

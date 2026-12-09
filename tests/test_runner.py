@@ -120,3 +120,37 @@ def test_connection_loss_is_a_crash():
 
     r = play_run(Dead(), RandomBot(), "RED", "WHITE", "S")
     assert r.outcome == "crash"
+
+
+def test_session_restarts_game_after_crash(tmp_path):
+    from balatro_bot.runner import play_session
+
+    class CrashOnce(FakeGame):
+        def __init__(self):
+            super().__init__(lose_at_ante=2)
+            self.alive = True
+            self.crashed = False
+            self.restarts = 0
+
+        def call(self, method, params=None):
+            if not self.alive:
+                raise ConnectionRefusedError("spel weg")
+            if method == "play" and not self.crashed:
+                self.crashed, self.alive = True, False
+                raise ConnectionResetError("spel uitgevallen")
+            return super().call(method, params)
+
+        def restart(self):
+            self.restarts += 1
+            self.alive = True
+
+    g = CrashOnce()
+    results, crashes = play_session(
+        g, lambda s: RandomBot(random.Random(s)), "RED", "WHITE", ["A", "B", "C"], tmp_path,
+        game=g, health=lambda: g.alive,
+    )
+    assert [r.outcome for r in results] == ["lost", "lost", "lost"]
+    assert g.restarts == 1
+    assert crashes == [{"seed": "A", "detail": crashes[0]["detail"], "step": 1,
+                        "retry_outcome": "lost", "reproducible": False}]
+    assert (tmp_path / "RED-WHITE-A.crash1.jsonl").exists()
