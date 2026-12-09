@@ -173,3 +173,10 @@ def test_lab_bot_records_full_state(tmp_path):
     plays = [s for s in steps if s["action"]["method"] == "play"]
     assert plays and all("gs_before" in s and "gs_after" in s for s in plays)
     assert any(s["action"]["method"] == "add" for s in steps)
+
+
+def test_rule_bot_runs_on_fake_game():
+    from balatro_bot.bots import RuleBot
+
+    r = play_run(FakeGame(lose_at_ante=2), RuleBot(random.Random(1)), "RED", "WHITE", "S")
+    assert r.outcome == "lost" and r.errors == 0
