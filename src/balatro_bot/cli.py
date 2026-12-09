@@ -96,7 +96,15 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--keep-game", action="store_true",
                     help="Met --manage-game: laat het spel na afloop draaien")
 
+    va = sub.add_parser("validate", help="Vergelijk de rekenkern met opgenomen echte scores")
+    va.add_argument("paths", nargs="+")
+    va.add_argument("--show", type=int, default=15)
+    va.add_argument("--out")
+
     args = p.parse_args(argv)
+    if args.cmd == "validate":
+        from balatro_bot.validate import main as vmain
+        return vmain(args.paths, args.show, args.out)
     return {"check": cmd_check, "play": cmd_play}[args.cmd](args)
 
 
