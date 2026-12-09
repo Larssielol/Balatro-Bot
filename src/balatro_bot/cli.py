@@ -53,6 +53,7 @@ def cmd_play(args: argparse.Namespace) -> int:
             client, lambda seed: BOTS[args.bot](rng=random.Random(seed)),
             args.deck, args.stake, seeds, out_dir,
             game=game, health=client.health, on_result=show,
+            record_full=args.record or args.bot == "lab",
         )
     finally:
         if game and not args.keep_game:
@@ -87,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Welke vaste set seeds (zelfde getal = zelfde seeds)")
     pl.add_argument("--seed", action="append", help="Speel specifieke seed(s)")
     pl.add_argument("--log-dir", default="logs")
+    pl.add_argument("--record", action="store_true",
+                    help="Sla bij elke gespeelde hand de volledige speltoestand op (lab doet dit altijd)")
     pl.add_argument("--manage-game", action="store_true",
                     help="Start Balatro zelf en herstart het als het uitvalt")
     pl.add_argument("--slow", action="store_true", help="Met --manage-game: zonder --fast")

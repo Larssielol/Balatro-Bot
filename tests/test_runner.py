@@ -154,3 +154,22 @@ def test_session_restarts_game_after_crash(tmp_path):
     assert crashes == [{"seed": "A", "detail": crashes[0]["detail"], "step": 1,
                         "retry_outcome": "lost", "reproducible": False}]
     assert (tmp_path / "RED-WHITE-A.crash1.jsonl").exists()
+
+
+def test_lab_bot_records_full_state(tmp_path):
+    from balatro_bot.bots import LabBot
+
+    class LabGame(FakeGame):
+        def call(self, method, params=None):
+            if method in ("add", "set"):
+                return self.gs()
+            return super().call(method, params)
+
+    log = tmp_path / "lab.jsonl"
+    r = play_run(LabGame(lose_at_ante=2), LabBot(random.Random(5)), "RED", "WHITE", "S", log,
+                 record_full=True)
+    assert r.outcome == "lost"
+    steps = [json.loads(x) for x in log.read_text().splitlines()][1:-1]
+    plays = [s for s in steps if s["action"]["method"] == "play"]
+    assert plays and all("gs_before" in s and "gs_after" in s for s in plays)
+    assert any(s["action"]["method"] == "add" for s in steps)

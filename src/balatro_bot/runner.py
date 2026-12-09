@@ -66,6 +66,7 @@ def play_run(
     log_path: Path | None = None,
     max_steps: int = 3000,
     max_consecutive_errors: int = 5,
+    record_full: bool = False,
 ) -> RunResult:
     t0 = time.monotonic()
     steps = errors = consecutive = 0
@@ -100,6 +101,7 @@ def play_run(
 
             action: Action | None = bot.choose(gs)
             before = _snapshot(gs)
+            gs_before = gs
             try:
                 out = client.call(action.method, action.params)
                 consecutive = 0
@@ -120,8 +122,12 @@ def play_run(
                         err = f"{err}; fallback {e2.name}"
             steps += 1
             gs = out if _is_gamestate(out) else client.call("gamestate")
-            write({"event": "step", "n": steps, "before": before, "action": action.as_dict(),
-                   "error": err, "after": _snapshot(gs)})
+            entry = {"event": "step", "n": steps, "before": before, "action": action.as_dict(),
+                     "error": err, "after": _snapshot(gs)}
+            if record_full and action.method == "play" and err is None:
+                entry["gs_before"] = gs_before
+                entry["gs_after"] = gs
+            write(entry)
             if consecutive >= max_consecutive_errors:
                 return result("stuck", gs, f"{consecutive} fouten op rij in {gs.get('state')}")
         return result("max_steps", gs)
@@ -165,6 +171,7 @@ def play_session(
     game: Restartable | None = None,
     health: Callable[[], bool] | None = None,
     on_result: Callable[[int, RunResult], None] | None = None,
+    record_full: bool = False,
 ) -> tuple[list[RunResult], list[dict[str, Any]]]:
     """Speelt alle seeds. Valt het spel uit, dan herstart `game` het en wordt
     dezelfde seed één keer opnieuw gespeeld (met dezelfde bot-keuzes)."""
@@ -172,12 +179,12 @@ def play_session(
     game_crashes: list[dict[str, Any]] = []
     for i, seed in enumerate(seeds, 1):
         log = out_dir / f"{deck}-{stake}-{seed}.jsonl"
-        r = play_run(client, make_bot(seed), deck, stake, seed, log_path=log)
+        r = play_run(client, make_bot(seed), deck, stake, seed, log_path=log, record_full=record_full)
         if r.outcome == "crash" and game is not None and not (health and health()):
             crash = {"seed": seed, "detail": r.detail, "step": r.steps}
             log.rename(log.with_suffix(".crash1.jsonl"))
             game.restart()
-            r = play_run(client, make_bot(seed), deck, stake, seed, log_path=log)
+            r = play_run(client, make_bot(seed), deck, stake, seed, log_path=log, record_full=record_full)
             crash["retry_outcome"] = r.outcome
             crash["reproducible"] = r.outcome == "crash"
             game_crashes.append(crash)
