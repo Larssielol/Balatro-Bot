@@ -49,12 +49,14 @@ class RuleBot(Bot):
         self.samples = samples
         self.played_hands: Counter[str] = Counter()
         self.shop_steps = 0
+        self.rerolls = 0
 
     # ------------------------------------------------------------------ algemeen
     def choose(self, gs: GameState) -> Action:
         state = gs.get("state")
         if state != "SHOP":
             self.shop_steps = 0
+            self.rerolls = 0
         if state == "BLIND_SELECT":
             return Action("select")
         if state == "SELECTING_HAND":
@@ -228,51 +230,69 @@ class RuleBot(Bot):
 
     def _shop(self, gs: GameState) -> Action:
         self.shop_steps += 1
-        if self.shop_steps > 12:
+        if self.shop_steps > 30:
             return Action("next_round")
         money = gs.get("money") or 0
         ante = gs.get("ante_num") or 1
-        reserve = 0 if ante <= 1 else min(25, 5 * ante)  # rente sparen later in de run
+        # Vroeg in de run alles in jokers steken; later rente sparen (max $25 voor $5 rente).
+        reserve = 0 if ante <= 2 else min(25, 5 * (ante - 1))
+        spare = money - reserve
         jokers_area = gs.get("jokers") or {}
         current = [Joker.from_api(c) for c in (jokers_area.get("cards") or [])]
         slots = (jokers_area.get("limit") or 5) - len(current)
+        top = [h for h, _ in self.played_hands.most_common(2)]
 
-        # Eerst: planeten in bezit gebruiken.
+        # Planeten in bezit direct gebruiken.
         for i, c in enumerate(area_cards(gs, "consumables")):
             if c.get("set") == "PLANET":
                 return Action("use", {"consumable": i})
 
         best: tuple[float, Action] | None = None
+
+        def offer(score: float, action: Action) -> None:
+            nonlocal best
+            if best is None or score > best[0]:
+                best = (score, action)
+
+        weakest = self._weakest(gs, current) if slots <= 0 else None
         for i, c in enumerate(area_cards(gs, "shop")):
             cost = ((c.get("cost") or {}).get("buy")) or 0
             if cost > money:
                 continue
-            s = c.get("set")
-            if s == "JOKER":
-                j = Joker.from_api(c)
-                gain = self._joker_gain(gs, j, current)
+            kind = c.get("set")
+            if kind == "JOKER":
+                gain = self._joker_gain(gs, Joker.from_api(c), current)
                 if slots <= 0:
-                    weakest = self._weakest(gs, current)
-                    if weakest is not None and gain > weakest[1] + 15:
+                    if weakest is not None and gain > weakest[1] + 10 and (
+                            cost <= spare + current[weakest[0]].sell or gain >= 30):
                         return Action("sell", {"joker": weakest[0]})
                     continue
-                if gain >= 8 and (money - cost >= reserve or gain >= 40):
-                    score = gain / max(cost, 1)
-                    if best is None or score > best[0]:
-                        best = (score, Action("buy", {"card": i}))
-            elif s == "PLANET":
-                top = self.played_hands.most_common(1)
-                if top and PLANET_OF.get(top[0][0]) == c.get("key") and money - cost >= reserve:
-                    sc = 3.0
-                    if best is None or sc > best[0]:
-                        best = (sc, Action("buy", {"card": i}))
+                if gain > 2 and (cost <= spare or gain >= 30):
+                    offer(gain / max(cost, 1), Action("buy", {"card": i}))
+            elif kind == "PLANET":
+                hand = PLANET_FOR.get(c.get("key", ""))
+                if hand in top[:1] and cost <= money:
+                    offer(4.0, Action("buy", {"card": i}))
+                elif hand in top and cost <= spare:
+                    offer(2.0, Action("buy", {"card": i}))
+                elif cost <= spare - 20:
+                    offer(0.5, Action("buy", {"card": i}))
+        for i, v in enumerate(area_cards(gs, "vouchers")):
+            cost = ((v.get("cost") or {}).get("buy")) or 0
+            if cost <= spare:
+                offer(1.5, Action("buy", {"voucher": i}))
         if best:
             return best[1]
         for i, p in enumerate(area_cards(gs, "packs")):
             cost = ((p.get("cost") or {}).get("buy")) or 0
             key = p.get("key", "")
-            if cost <= money - reserve and ("buffoon" in key or "celestial" in key) and slots > 0:
+            if cost <= spare and (("buffoon" in key and slots > 0) or "celestial" in key):
                 return Action("buy", {"pack": i})
+        # Rerollen zolang er geld over is boven de spaarpot.
+        reroll = ((gs.get("round") or {}).get("reroll_cost")) or 5
+        if self.rerolls < 8 and spare - reroll >= 4 and (slots > 0 or spare >= 30):
+            self.rerolls += 1
+            return Action("reroll")
         return Action("next_round")
 
     def _weakest(self, gs: GameState, current: list[Joker]) -> tuple[int, float] | None:

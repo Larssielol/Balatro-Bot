@@ -71,6 +71,8 @@ class FakeGame:
         elif s == "SHOP" and method == "buy":
             if "pack" in params:
                 self.state = "SMODS_BOOSTER_OPENED"
+        elif s == "SHOP" and method == "reroll":
+            self.money -= 5
         elif s == "SHOP" and method == "next_round":
             self.state, self.ante = "BLIND_SELECT", self.ante + 1
         elif s == "SMODS_BOOSTER_OPENED" and method == "pack":

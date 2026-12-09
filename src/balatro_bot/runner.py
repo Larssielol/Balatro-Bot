@@ -42,7 +42,11 @@ class RunResult:
 
 def _snapshot(gs: GameState) -> dict[str, Any]:
     rnd = gs.get("round") or {}
+    blind = next((b.get("name") for b in (gs.get("blinds") or {}).values()
+                  if isinstance(b, dict) and b.get("status") in ("CURRENT", "SELECT")), None)
     return {
+        "blind": blind,
+        "jokers": [c.get("key") for c in ((gs.get("jokers") or {}).get("cards") or [])],
         "state": gs.get("state"),
         "ante": gs.get("ante_num"),
         "round": gs.get("round_num"),
