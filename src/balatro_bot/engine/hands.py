@@ -59,17 +59,17 @@ def is_face(c: PCard, rules: Rules) -> bool:
         return False
     if rules.pareidolia:
         return True
-    return c.rank in (11, 12, 13)
+    return c.hrank in (11, 12, 13)
 
 
 def _x_same(num: int, cards: list[PCard]) -> list[list[int]]:
     groups: dict[int, list[int]] = {}
     for i in range(len(cards) - 1, -1, -1):
-        if cards[i].rank is None:
+        if cards[i].hrank is None:
             continue
-        cur = [i] + [j for j in range(len(cards)) if j != i and cards[j].rank == cards[i].rank]
+        cur = [i] + [j for j in range(len(cards)) if j != i and cards[j].hrank == cards[i].hrank]
         if len(cur) == num:
-            groups[cards[i].rank] = cur
+            groups[cards[i].hrank] = cur
     return [groups[r] for r in sorted(groups, reverse=True)]
 
 
@@ -90,8 +90,8 @@ def _straight(cards: list[PCard], rules: Rules) -> list[int]:
         return []
     ids: dict[int, list[int]] = {}
     for i, c in enumerate(cards):
-        if c.rank is not None and c.rank > 1:
-            ids.setdefault(c.rank, []).append(i)
+        if c.hrank is not None:
+            ids.setdefault(c.hrank, []).append(i)
     t: list[int] = []
     length, straight, skipped = 0, False, False
     for j in range(1, 15):
@@ -114,7 +114,7 @@ def _straight(cards: list[PCard], rules: Rules) -> list[int]:
 
 
 def _nominal(c: PCard) -> float:
-    if c.rank is None:
+    if c.hrank is None:
         return 0.0
     face = {11: 0.1, 12: 0.2, 13: 0.3, 14: 0.4}.get(c.rank, 0.0)
     base = {11: 10, 12: 10, 13: 10, 14: 11}.get(c.rank, c.rank)

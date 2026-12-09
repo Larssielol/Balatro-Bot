@@ -92,3 +92,20 @@ def test_flint_halves_base():
 def test_plasma_balances():
     s = score_hand(ctx("AS AH", deck="PLASMA"))
     assert s.total == ((32 + 2) // 2) ** 2
+
+
+def test_vampire_strips_stone_card_which_then_scores_its_rank():
+    vamp = Joker("j_vampire", edition="FOIL", effect="... (Currently X1.7 Mult)")
+    c = ctx("8S 6H 6D 5C 2S", jokers=[vamp])
+    c.played[4].enhancement = "STONE"
+    s = score_hand(c)
+    assert s.total == int((10 + 6 + 6 + 2 + 50) * (2 * 1.8))
+
+
+def test_bonus_card_text_is_not_double_counted():
+    card = PCard.from_api({"value": {"rank": "7", "suit": "H", "effect": "+7 chips\n+30 extra chips"},
+                           "modifier": {"enhancement": "BONUS"}, "state": {}})
+    assert card.perma_bonus == 0
+    card = PCard.from_api({"value": {"rank": "7", "suit": "H", "effect": "+7 chips\n+10 extra chips"},
+                           "modifier": [], "state": []})
+    assert card.perma_bonus == 10

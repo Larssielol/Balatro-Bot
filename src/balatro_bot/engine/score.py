@@ -260,7 +260,7 @@ class _Run:
                 if e is None:
                     continue
                 k = e.key
-                if k == "j_hack" and c.rank in (2, 3, 4, 5):
+                if k == "j_hack" and c.hrank in (2, 3, 4, 5):
                     reps += 1
                 elif k == "j_dusk" and ctx.hands_left == 1:
                     reps += 1
@@ -280,8 +280,8 @@ class _Run:
         fist_target = None
         low = 15
         for i, c in enumerate(ctx.held):
-            if c.rank is not None and not c.is_stone and low >= c.rank:
-                low, fist_target = c.rank, i
+            if c.hrank is not None and low >= c.hrank:
+                low, fist_target = c.hrank, i
         for i, c in enumerate(ctx.held):
             if c.debuff:
                 continue
@@ -293,9 +293,9 @@ class _Run:
                 for e in eff:
                     if e is None:
                         continue
-                    if e.key == "j_baron" and c.rank == 13:
+                    if e.key == "j_baron" and c.hrank == 13:
                         self.mult *= 1.5
-                    elif e.key == "j_shoot_the_moon" and c.rank == 12:
+                    elif e.key == "j_shoot_the_moon" and c.hrank == 12:
                         self.mult += 13
                     elif e.key == "j_raised_fist" and i == fist_target:
                         self.mult += 2 * {11: 10, 12: 10, 13: 10, 14: 11}.get(c.rank, c.rank)
@@ -354,7 +354,7 @@ class _Run:
         if c.seal == "GOLD":
             self.dollars += 3
 
-        r = c.rank
+        r = c.hrank
         for idx, e in enumerate(eff):
             if e is None:
                 continue

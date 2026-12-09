@@ -158,35 +158,35 @@ class RuleBot(Bot):
         n = len(hand)
         cands: set[tuple[int, ...]] = set()
         # Flush najagen: houd de meest voorkomende kleur.
-        suits = Counter(c.suit for c in hand if c.suit)
+        suits = Counter(c.hsuit for c in hand if c.hsuit)
         for suit, _ in suits.most_common(2):
             d = tuple(i for i, c in enumerate(hand) if c.suit != suit and c.enhancement != "WILD")
             if 0 < len(d) <= limit:
                 cands.add(d)
             elif len(d) > limit:
-                cands.add(tuple(sorted(d, key=lambda i: hand[i].rank or 0)[:limit]))
+                cands.add(tuple(sorted(d, key=lambda i: hand[i].hrank or 0)[:limit]))
         # Paren/drietallen houden: gooi losse lage kaarten weg.
-        ranks = Counter(c.rank for c in hand if c.rank)
-        singles = sorted((i for i, c in enumerate(hand) if c.rank and ranks[c.rank] == 1),
-                         key=lambda i: hand[i].rank or 0)
+        ranks = Counter(c.hrank for c in hand if c.hrank)
+        singles = sorted((i for i, c in enumerate(hand) if c.hrank and ranks[c.hrank] == 1),
+                         key=lambda i: hand[i].hrank or 0)
         for k in range(1, min(limit, len(singles)) + 1):
             cands.add(tuple(singles[:k]))
         # Straat najagen: houd het beste venster van 5 opeenvolgende rangen.
-        present = {c.rank for c in hand if c.rank}
+        present = {c.hrank for c in hand if c.hrank}
         for lo in range(1, 11):
             window = {14 if r == 1 else r for r in range(lo, lo + 5)}
             if len(present & window) >= 3:
                 seen: set[int] = set()
                 d = []
                 for i, c in enumerate(hand):
-                    if c.rank in window and c.rank not in seen:
-                        seen.add(c.rank)
+                    if c.hrank in window and c.hrank not in seen:
+                        seen.add(c.hrank)
                     else:
                         d.append(i)
                 if 0 < len(d) <= limit:
                     cands.add(tuple(d))
         # Gooi de laagste kaarten weg.
-        low = sorted(range(n), key=lambda i: hand[i].rank or 0)
+        low = sorted(range(n), key=lambda i: hand[i].hrank or 0)
         for k in (1, 2, 3, 5):
             if k <= min(limit, n):
                 cands.add(tuple(low[:k]))

@@ -16,7 +16,7 @@ SUITS = ("H", "D", "C", "S")
 class PCard:
     """Een speelkaart."""
 
-    rank: int | None  # 2..14, None bij een Stone-kaart
+    rank: int | None  # 2..14 (ook bij een Stone-kaart: die kan zijn verbetering verliezen)
     suit: str | None
     enhancement: str | None = None  # BONUS MULT WILD GLASS STEEL STONE GOLD LUCKY
     edition: str | None = None  # FOIL HOLO POLYCHROME NEGATIVE
@@ -28,6 +28,15 @@ class PCard:
     @property
     def is_stone(self) -> bool:
         return self.enhancement == "STONE"
+
+    @property
+    def hrank(self) -> int | None:
+        """Rang zoals de handherkenning en jokers die zien: Stone-kaarten hebben er geen."""
+        return None if self.is_stone else self.rank
+
+    @property
+    def hsuit(self) -> str | None:
+        return None if self.is_stone else self.suit
 
     @property
     def is_wild(self) -> bool:
@@ -45,16 +54,18 @@ class PCard:
         s = c.get("state") or {}
         rank = RANKS.get(str(v.get("rank"))) if v.get("rank") is not None else None
         enh = m.get("enhancement")
-        perma = 0
-        mt = re.search(r"\+(\d+) extra chips", (v.get("effect") or ""), re.I)
-        if mt:
-            perma = int(mt.group(1))
-        return cls(
-            rank=None if enh == "STONE" else rank,
-            suit=None if enh == "STONE" else v.get("suit"),
+        card = cls(
+            rank=rank, suit=v.get("suit"),
             enhancement=enh, edition=m.get("edition"), seal=m.get("seal"),
-            debuff=bool(s.get("debuff")), perma_bonus=perma, id=c.get("id"),
+            debuff=bool(s.get("debuff")), id=c.get("id"),
         )
+        # De tekst toont alle chips van de kaart, bv. "+11 chips" of "+7 chips +30 extra chips".
+        # Wat boven rang + verbetering uitkomt, is permanente bonus (bijv. door Hiker).
+        nums = [int(x) for x in re.findall(r"\+(\d+)\s*(?:extra\s*)?chips", v.get("effect") or "", re.I)]
+        if nums:
+            expected = card.base_chips() + (30 if enh == "BONUS" else 0)
+            card.perma_bonus = max(0, sum(nums) - expected)
+        return card
 
     @classmethod
     def parse(cls, text: str, **kw: Any) -> "PCard":
