@@ -243,6 +243,8 @@ class _Run:
 
         self.chips, self.mult = float(level_chips), float(level_mult)
         if ctx.boss == "The Flint":
+            # In een echte meting halveerde The Flint niet; tot dat is uitgezocht: onzeker.
+            self.unknown.append("The Flint: halvering nog niet bevestigd")
             self.chips = max(math.floor(self.chips * 0.5 + 0.5), 0)
             self.mult = max(math.floor(self.mult * 0.5 + 0.5), 1)
 

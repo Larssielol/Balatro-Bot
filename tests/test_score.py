@@ -86,7 +86,7 @@ def test_unknown_joker_marks_uncertain():
 
 def test_flint_halves_base():
     s = score_hand(ctx("AS AH", boss="The Flint"))
-    assert s.total == (5 + 22) * 1
+    assert s.total == (5 + 22) * 1 and not s.exact
 
 
 def test_plasma_balances():
